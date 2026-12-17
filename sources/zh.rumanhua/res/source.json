@@ -1,0 +1,20 @@
+{
+	"info": {
+		"id": "zh.rumanhua",
+		"name": "如漫画",
+		"version": 3,
+		"urls": [
+			"http://www.rumanhua2.com",
+			"http://m.rumanhua2.com"
+		],
+		"contentRating": 0,
+		"languages": [
+			"zh"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"config": {
+		"hidesFiltersWhileSearching": true,
+		"breakingChangeVersion": 3
+	}
+}

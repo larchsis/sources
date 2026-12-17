@@ -1,0 +1,33 @@
+{
+	"info": {
+		"id": "ja.soraraw",
+		"name": "Soraraw",
+		"version": 10,
+		"url": "https://soraraw.com",
+		"contentRating": 2,
+		"languages": ["ja"],
+		"minAppVersion": "0.9.0"
+	},
+	"listings": [
+		{
+			"id": "newest",
+			"name": "新着"
+		},
+		{
+			"id": "trending",
+			"name": "ランキング"
+		},
+		{
+			"id": "rising",
+			"name": "急上昇"
+		},
+		{
+			"id": "lifetime",
+			"name": "殿堂入り"
+		}
+	],
+	"config": {
+		"supportsAuthorSearch": true,
+		"supportsTagSearch": true
+	}
+}

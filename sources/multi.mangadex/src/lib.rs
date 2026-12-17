@@ -1,16 +1,16 @@
 #![no_std]
 use aidoku::{
-	alloc::{string::ToString, vec, String, Vec},
+	AlternateCoverProvider, Chapter, DeepLinkHandler, DeepLinkResult, DynamicListings, FilterValue,
+	ImageRequestProvider, Listing, ListingKind, ListingProvider, Manga, MangaPageResult, Page,
+	PageContent, Result, Source,
+	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::QueryParameters,
 	imports::{
 		error::AidokuError,
-		net::{set_rate_limit, Request, TimeUnit},
+		net::{Request, TimeUnit, set_rate_limit},
 		std::send_partial_result,
 	},
 	prelude::*,
-	AlternateCoverProvider, Chapter, DeepLinkHandler, DeepLinkResult, DynamicListings, FilterValue,
-	Home, Listing, ListingKind, ListingProvider, Manga, MangaPageResult, Page, PageContent, Result,
-	Source,
 };
 use core::fmt::Write;
 use hashbrown::HashSet;
@@ -26,6 +26,7 @@ use models::*;
 
 const API_URL: &str = "https://api.mangadex.org";
 const COVER_URL: &str = "https://uploads.mangadex.org";
+const REFERER: &str = "https://mangadex.org/";
 
 const PAGE_SIZE: i32 = 20;
 const CUSTOM_LIST_PREFIX: &str = "list-";
@@ -35,10 +36,17 @@ const CUSTOM_LISTS: &[&str] = &[
 	"f66ebc10-ef89-46d1-be96-bb704559e04a", // Self-Published
 	"805ba886-dd99-4aa4-b460-4bd7c7b71352", // Staff Picks
 	"5c5e6e39-0b4b-413e-be59-27b1ba03d1b9", // Featured by Supporters
-	"a5ba5473-07b2-4d0a-aefd-90d9d4a04521", // Seasonal
 ];
 
 struct MangaDex;
+
+impl MangaDex {
+	fn get<T: AsRef<str>>(url: T) -> Result<Request> {
+		Ok(Request::get(url)?
+			.header("User-Agent", "Aidoku")
+			.header("Referer", REFERER))
+	}
+}
 
 impl Source for MangaDex {
 	fn new() -> Self {
@@ -135,14 +143,12 @@ impl Source for MangaDex {
 					}
 				},
 				// has available chapters toggle
-				FilterValue::Check { value, .. } => match value {
-					0 => has_available_chapters = false,
-					_ => continue,
-				},
+				FilterValue::Check { value: 0, .. } => has_available_chapters = false,
 				// includedTagsMode and excludedTagsMode
 				FilterValue::Select { id, value } => {
 					qs.push(&id, Some(&value));
 				}
+				_ => continue,
 			}
 		}
 
@@ -173,7 +179,7 @@ impl Source for MangaDex {
 				&{qs}",
 		);
 
-		let (entries, has_next_page) = Request::get(url)?
+		let (entries, has_next_page) = Self::get(url)?
 			.send()?
 			.get_json::<DexResponse<Vec<DexManga>>>()
 			.map(|response| {
@@ -201,7 +207,7 @@ impl Source for MangaDex {
 	) -> Result<Manga> {
 		if needs_details {
 			manga.copy_from(
-				Request::get(format!(
+				Self::get(format!(
 					"{API_URL}/manga/{}\
 						?includes[]=cover_art\
 						&includes[]=author\
@@ -221,6 +227,7 @@ impl Source for MangaDex {
 		if needs_chapters {
 			let languages = settings::get_languages_with_key("translatedLanguage")?;
 			let blocked_groups = settings::get_blocked_uuids()?;
+			let show_unavailable_chapters = settings::get_locked_chapters();
 
 			let url = format!(
 				"{API_URL}/manga/{}/feed\
@@ -231,14 +238,16 @@ impl Source for MangaDex {
 					&contentRating[]=erotica\
 					&contentRating[]=suggestive\
 					&contentRating[]=safe\
+					&includeUnavailable={}\
 					&includes[]=user\
 					&includes[]=scanlation_group\
 					{languages}\
 					{blocked_groups}",
-				manga.key
+				manga.key,
+				if show_unavailable_chapters { "1" } else { "0" }
 			);
 
-			let (mut chapters, total) = Request::get(&url)?
+			let (mut chapters, total) = Self::get(&url)?
 				.send()?
 				.get_json::<DexResponse<Vec<DexChapter>>>()
 				.map(|response| {
@@ -258,7 +267,7 @@ impl Source for MangaDex {
 				let mut offset = 500;
 				while offset < total {
 					let url = format!("{url}&offset={offset}");
-					if let Ok(response) = Request::get(&url)?
+					if let Ok(response) = Self::get(&url)?
 						.send()?
 						.get_json::<DexResponse<Vec<DexChapter>>>()
 					{
@@ -288,7 +297,7 @@ impl Source for MangaDex {
 			if force_port { "?forcePort443=true" } else { "" }
 		);
 
-		Request::get(&url)?
+		Self::get(&url)?
 			.send()?
 			.get_json::<DexAtHomeResponse>()
 			.and_then(|response| {
@@ -296,7 +305,7 @@ impl Source for MangaDex {
 				let base_url = format!(
 					"{}/{}/{}",
 					response.base_url,
-					if data_saver { "dataSaver" } else { "data" },
+					if data_saver { "data-saver" } else { "data" },
 					response.chapter.hash
 				);
 
@@ -309,7 +318,7 @@ impl Source for MangaDex {
 					.map(|data| {
 						data.iter()
 							.map(|value| Page {
-								content: PageContent::url(format!("{base_url}/{}", value)),
+								content: PageContent::url(format!("{base_url}/{value}")),
 								..Default::default()
 							})
 							.collect::<Vec<Page>>()
@@ -355,7 +364,7 @@ impl MangaDex {
 	fn get_author_ids(&self, name: &str) -> Result<Vec<String>> {
 		let url = format!("{API_URL}/author?name={name}",);
 
-		let ids = Request::get(url)?
+		let ids = Self::get(url)?
 			.send()?
 			.get_json::<DexResponse<Vec<DexData>>>()?
 			.data
@@ -370,7 +379,7 @@ impl MangaDex {
 	fn get_mangadex_list(&self, id: &str) -> Result<MangaPageResult> {
 		let content_ratings = settings::get_content_ratings()?;
 
-		let mut list_res = Request::get(format!("{API_URL}/list/{id}"))?.send()?;
+		let mut list_res = Self::get(format!("{API_URL}/list/{id}"))?.send()?;
 
 		let manga_ids = list_res
 			.get_json::<DexResponse<DexCustomList>>()?
@@ -387,9 +396,9 @@ impl MangaDex {
 			.collect::<Vec<&str>>();
 
 		// assume the list is 32 items or less (mangadex site uses this value)
-		let entries = Request::get(format!(
+		let entries = Self::get(format!(
 			"{API_URL}/manga\
-					?limit=32\
+					?limit=100\
 					&includes[]=cover_art\
 					{content_ratings}\
 					&ids[]={}",
@@ -418,7 +427,7 @@ impl MangaDex {
 
 		let offset = (page - 1) * PAGE_SIZE;
 
-		let mut chapters_res = Request::get(format!(
+		let mut chapters_res = Self::get(format!(
 			"{API_URL}/chapter\
 				?includes[]=scanlation_group\
 				&limit={PAGE_SIZE}\
@@ -452,7 +461,7 @@ impl MangaDex {
 				{content_ratings}\
 				{ids_params}"
 		);
-		let entries = Request::get(url)?
+		let entries = Self::get(url)?
 			.send()?
 			.get_json::<DexResponse<Vec<DexManga>>>()?
 			.data
@@ -468,15 +477,14 @@ impl MangaDex {
 
 	// get the logged in user's library
 	fn get_library(&self, page: i32) -> Result<MangaPageResult> {
-		let status_ids = Request::get(format!("{API_URL}/manga/status"))?
+		// without ids, the manga query below would list every manga
+		let Some(status_ids) = Self::get(format!("{API_URL}/manga/status"))?
 			.authed_send()?
 			.get_json::<DexStatusResponse>()?
-			.statuses
-			.keys()
-			.fold(String::new(), |mut output, id| {
-				let _ = write!(output, "&ids[]={id}");
-				output
-			});
+			.ids_params()
+		else {
+			return Ok(MangaPageResult::default());
+		};
 
 		let offset = (page - 1) * PAGE_SIZE;
 
@@ -492,7 +500,7 @@ impl MangaDex {
 				{status_ids}",
 		);
 
-		let (entries, has_next_page) = Request::get(manga_url)?
+		let (entries, has_next_page) = Self::get(manga_url)?
 			.authed_send()?
 			.get_json::<DexResponse<Vec<DexManga>>>()
 			.map(|response| {
@@ -542,7 +550,7 @@ impl AlternateCoverProvider for MangaDex {
 				""
 			}
 		);
-		let (mut items, total) = Request::get(&url)?
+		let (mut items, total) = Self::get(&url)?
 			.send()?
 			.get_json::<DexResponse<Vec<DexCoverArt>>>()
 			.map(|response| (response.data, response.total))?;
@@ -551,7 +559,7 @@ impl AlternateCoverProvider for MangaDex {
 			let mut offset = 100;
 			while offset < total {
 				let url = format!("{url}&offset={offset}");
-				if let Ok(response) = Request::get(url)?
+				if let Ok(response) = Self::get(url)?
 					.send()?
 					.get_json::<DexResponse<Vec<DexCoverArt>>>()
 				{
@@ -560,6 +568,22 @@ impl AlternateCoverProvider for MangaDex {
 				offset += 100;
 			}
 		}
+
+		items.sort_by(|a, b| {
+			let num_a = a
+				.attributes
+				.volume
+				.as_ref()
+				.and_then(|a| a.parse::<f32>().ok())
+				.unwrap_or(0.0);
+			let num_b = b
+				.attributes
+				.volume
+				.as_ref()
+				.and_then(|b| b.parse::<f32>().ok())
+				.unwrap_or(0.0);
+			num_b.total_cmp(&num_a)
+		});
 
 		let result = items
 			.iter()
@@ -604,7 +628,7 @@ impl DeepLinkHandler for MangaDex {
 			let chapter_key = &key[..end];
 
 			let url = format!("{API_URL}/chapter/{chapter_key}");
-			let mut res = Request::get(&url)?.send()?;
+			let mut res = Self::get(&url)?.send()?;
 
 			let manga_key = res
 				.get_json::<DexResponse<DexChapter>>()?
@@ -622,11 +646,24 @@ impl DeepLinkHandler for MangaDex {
 	}
 }
 
+impl ImageRequestProvider for MangaDex {
+	fn get_image_request(
+		&self,
+		url: String,
+		_context: Option<aidoku::PageContext>,
+	) -> Result<Request> {
+		Ok(Self::get(url)?
+			.header("User-Agent", "Aidoku")
+			.header("Referer", REFERER))
+	}
+}
+
 register_source!(
 	MangaDex,
 	Home,
 	ListingProvider,
 	DynamicListings,
 	AlternateCoverProvider,
-	DeepLinkHandler
+	DeepLinkHandler,
+	ImageRequestProvider
 );

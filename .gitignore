@@ -2,7 +2,10 @@
 .build
 *.aix
 
-public/
+public/icons/
+public/sources/
+public/*.json
+
 sources/*/target
 sources/*/public
 templates/*/target
@@ -11,3 +14,4 @@ templates/*/target
 *.iml
 .zed
 .ropeproject
+/target

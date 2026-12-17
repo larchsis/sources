@@ -1,10 +1,10 @@
 #![no_std]
 use aidoku::{
-	alloc::{borrow::Cow, String, Vec},
-	imports::canvas::ImageRef,
 	BasicLoginHandler, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Home, HomeLayout,
 	ImageResponse, Listing, ListingProvider, Manga, MangaPageResult, NotificationHandler, Page,
 	PageContext, PageImageProcessor, Result, Source,
+	alloc::{String, Vec, borrow::Cow},
+	imports::canvas::ImageRef,
 };
 
 mod auth;
@@ -18,8 +18,11 @@ pub use imp::Impl;
 pub struct Params {
 	pub base_url: Cow<'static, str>,
 	pub cdn_url: Cow<'static, str>,
+	pub is_paginated: bool,
 	pub popular_item_selector: Cow<'static, str>,
 	pub chapter_list_selector: Cow<'static, str>,
+	pub search_item_selector: Cow<'static, str>,
+	pub search_item_title_selector: Cow<'static, str>,
 }
 
 impl Default for Params {
@@ -27,8 +30,11 @@ impl Default for Params {
 		Self {
 			base_url: "".into(),
 			cdn_url: "".into(),
+			is_paginated: false,
 			popular_item_selector: "ul.series-list li a".into(),
 			chapter_list_selector: "li.episode".into(),
+			search_item_selector: "ul.search-series-list li, ul.series-list li".into(),
+			search_item_title_selector: "div.title-box p.series-title".into(),
 		}
 	}
 }

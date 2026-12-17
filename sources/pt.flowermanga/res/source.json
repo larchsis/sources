@@ -1,0 +1,16 @@
+{
+	"info": {
+		"id": "pt.flowermanga",
+		"name": "Flower Manga",
+		"version": 4,
+		"url": "https://flowermangas.net",
+		"contentRating": 1,
+		"languages": [
+			"pt-BR"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"config": {
+		"breakingChangeVersion": 3
+	}
+}

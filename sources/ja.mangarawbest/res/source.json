@@ -1,0 +1,27 @@
+{
+	"info": {
+		"id": "ja.mangarawbest",
+		"name": "Manga Raw Best",
+		"version": 4,
+		"url": "https://mangaraw.best",
+		"minAppVersion": "0.8.3",
+		"contentRating": 2,
+		"languages": [
+			"ja"
+		]
+	},
+	"listings": [
+		{
+			"id": "views",
+			"name": "人気"
+		},
+		{
+			"id": "views_week",
+			"name": "週間人気"
+		},
+		{
+			"id": "created_at",
+			"name": "新着"
+		}
+	]
+}

@@ -1,6 +1,8 @@
-use super::{auth, models::*, parser, AuthedRequest, Params};
+use super::{AuthedRequest, Params, auth, models::*, parser};
 use aidoku::{
-	alloc::{string::ToString, String, Vec},
+	Chapter, DeepLinkResult, FilterValue, HomeLayout, ImageResponse, Listing, Manga,
+	MangaPageResult, Page, PageContent, PageContext, Result, Viewer,
+	alloc::{String, Vec, string::ToString},
 	helpers::uri::QueryParameters,
 	imports::{
 		canvas::{Canvas, ImageRef, Rect},
@@ -9,8 +11,6 @@ use aidoku::{
 		std::send_partial_result,
 	},
 	prelude::*,
-	Chapter, DeepLinkResult, FilterValue, HomeLayout, ImageResponse, Listing, Manga,
-	MangaPageResult, Page, PageContent, PageContext, Result, Viewer,
 };
 
 pub trait Impl {
@@ -46,9 +46,9 @@ pub trait Impl {
 		let entries = parser::parse_response(
 			&html,
 			&params.base_url,
-			"ul.search-series-list li, ul.series-list li",
-			"div.title-box p.series-title",
-			"div.thmb-container a img",
+			&params.search_item_selector,
+			&params.search_item_title_selector,
+			"img",
 			"src",
 			None,
 			None,
@@ -112,51 +112,23 @@ pub trait Impl {
 				..Default::default()
 			});
 
-			send_partial_result(&new_manga);
+			if needs_chapters {
+				send_partial_result(&new_manga);
+			}
 		}
 
 		if needs_chapters {
-			let target_endpoint = {
-				let aggregate_id = html
-					.select_first("script.js-valve")
-					.and_then(|el| el.attr("data-giga_series"))
-					.unwrap_or_else(|| {
-						html.select_first(".readable-products-pagination")
-							.and_then(|el| el.attr("data-aggregate-id"))
-							.unwrap_or_default()
-					});
-
-				let mut qs = QueryParameters::new();
-				qs.push("aggregate_id", Some(&aggregate_id));
-				qs.push("number_since", Some("2147483647")); // i32 max
-				qs.push("number_until", Some("0"));
-				qs.push("read_more_num", Some("150"));
-				qs.push("type", Some("episode"));
-
-				format!("{}/api/viewer/readable_products?{qs}", params.base_url)
-			};
-
-			let mut json = Request::get(target_endpoint)?
-				.header("Referer", &url)
-				.authed()
-				.json_owned::<GigaReadMoreResponse>();
-			let mut chapters: Vec<Chapter> = Vec::new();
-
-			while let Ok(ok_json) = json {
-				if let Some(new_chapters) = parser::parse_chapter_elements(
-					ok_json.html,
+			let chapters = if params.is_paginated {
+				parser::parse_chapters_paginated(&html, &params.base_url, &url)?
+			} else {
+				parser::parse_chapters_single_page(
+					&html,
 					&params.base_url,
+					&url,
 					&new_manga.title,
 					&params.chapter_list_selector,
-				) {
-					chapters.extend(new_chapters);
-				}
-				json = Request::get(ok_json.next_url)?
-					.header("Referer", &url)
-					.authed()
-					.json_owned::<GigaReadMoreResponse>();
-			}
-
+				)?
+			};
 			new_manga.chapters = Some(chapters);
 		}
 
@@ -178,10 +150,7 @@ pub trait Impl {
 			.select_first("script#episode-json")
 			.and_then(|e| e.attr("data-value"))
 			.ok_or(AidokuError::message("このチャプターは非公開です"))
-			.and_then(|v| {
-				serde_json::from_str::<GigaEpisode>(v.as_ref())
-					.map_err(|_| AidokuError::JsonParseError)
-			})?;
+			.and_then(|v| Ok(serde_json::from_str::<GigaEpisode>(v.as_ref())?))?;
 
 		Ok(episode
 			.readable_product

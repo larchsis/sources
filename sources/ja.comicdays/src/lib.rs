@@ -1,10 +1,10 @@
 #![no_std]
 use aidoku::{
-	alloc::{vec, String, Vec},
+	HomeComponent, HomeLayout, Link, LinkValue, Listing, ListingKind, Manga, MangaPageResult,
+	Result, Source,
+	alloc::{String, Vec, vec},
 	imports::{html::Document, net::Request},
 	prelude::*,
-	BasicLoginHandler, DeepLinkHandler, Home, HomeComponent, HomeLayout, Link, LinkValue, Listing,
-	ListingKind, Manga, MangaPageResult, NotificationHandler, Result, Source,
 };
 use gigaviewer::{GigaViewer, Impl, Params};
 
@@ -22,13 +22,14 @@ impl Impl for ComicDays {
 		Params {
 			base_url: BASE_URL.into(),
 			cdn_url: CDN_URL.into(),
+			is_paginated: true,
 			..Default::default()
 		}
 	}
 
 	fn get_manga_list(
 		&self,
-		_params: &Params,
+		params: &Params,
 		listing: Listing,
 		_page: i32,
 	) -> Result<MangaPageResult> {
@@ -53,15 +54,14 @@ impl Impl for ComicDays {
 				cover_attr = "src";
 				authors_selector = Some(".yomikiri-link-title h5");
 			}
-			_ => return Impl::get_manga_list(self, _params, listing, _page),
+			_ => return Impl::get_manga_list(self, params, listing, _page),
 		}
 
-		let base_url = self.params().base_url;
-		let html = Request::get(format!("{}/{}", base_url, listing.id))?.html()?;
+		let html = Request::get(format!("{}/{}", params.base_url, listing.id))?.html()?;
 
 		let entries = gigaviewer::parser::parse_response(
 			&html,
-			&base_url,
+			&params.base_url,
 			item_selector,
 			title_selector,
 			cover_selector,

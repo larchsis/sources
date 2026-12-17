@@ -1,21 +1,22 @@
 use crate::MangaDex;
-use crate::{models::*, settings};
 use crate::{API_URL, CUSTOM_LISTS};
-use aidoku::imports::net::Response;
+use crate::{models::*, settings};
 use aidoku::Link;
+use aidoku::imports::net::Response;
 use aidoku::{
-	alloc::{vec, String, Vec},
+	Home, HomeComponent, HomeLayout, HomePartialResult, Listing, ListingKind, Manga,
+	MangaWithChapter, Result,
+	alloc::{String, Vec, vec},
 	imports::{
 		error::AidokuError,
 		net::{Request, RequestError},
 		std::{current_date, send_partial_result},
 	},
 	prelude::*,
-	Home, HomeComponent, HomeLayout, HomePartialResult, Listing, ListingKind, Manga,
-	MangaWithChapter, Result,
 };
 use chrono::{TimeZone, Utc};
 use hashbrown::HashSet;
+use regex::Regex;
 
 impl Home for MangaDex {
 	fn get_home(&self) -> Result<HomeLayout> {
@@ -29,7 +30,7 @@ impl Home for MangaDex {
 			CUSTOM_LISTS
 				.iter()
 				.map(|list| format!("{API_URL}/list/{list}"))
-				.map(|url| Request::get(url).expect("invalid url format")),
+				.map(|url| Self::get(url).expect("invalid url format")),
 		);
 		let custom_lists = &mut custom_list_requests
 			.iter_mut()
@@ -56,6 +57,56 @@ impl Home for MangaDex {
 					.collect(),
 			})
 			.collect::<Vec<_>>();
+
+		// fetch seasonal list
+		let seasonal_regax =
+			Regex::new(r"^Seasonal:\s*(?P<season>Winter|Spring|Summer|Fall)\s*(?P<year>\d{4})$")
+				.unwrap();
+		let season_to_rank = |season: &str| -> u8 {
+			match season.to_lowercase().as_str() {
+				"winter" => 1,
+				"spring" => 2,
+				"summer" => 3,
+				"fall" => 4,
+				_ => 0,
+			}
+		};
+
+		let owner_user_id = "d2ae45e0-b5e2-4e7f-a688-17925c2d7d6b";
+		let mut seasonal_res = Self::get(format!("{API_URL}/user/{owner_user_id}/list"))?.send()?;
+		if let Ok(response) = seasonal_res.get_json::<DexResponse<Vec<DexCustomList>>>() {
+			let current_seasonal_lists = response
+				.data
+				.iter()
+				.filter_map(|item| {
+					let name = &item.attributes.name;
+					let captures = seasonal_regax.captures(name)?;
+					let year = captures.name("year")?.as_str().parse::<u16>().ok();
+					let season_rank = season_to_rank(captures.name("season")?.as_str());
+
+					let manga_ids = item
+						.relationships
+						.iter()
+						.filter_map(|relationship| {
+							if relationship.r#type == "manga" {
+								Some(relationship.id)
+							} else {
+								None
+							}
+						})
+						.collect::<Vec<&str>>();
+
+					Some((year, season_rank, item.id, name, manga_ids))
+				})
+				.max_by(|(y1, s1, _, _, _), (y2, s2, _, _, _)| (y1, s1).cmp(&(y2, s2)))
+				.map(|(_, _, id, name, manga_ids)| CustomList {
+					id,
+					name: name.clone(),
+					entries: manga_ids,
+				});
+
+			custom_lists.extend(current_seasonal_lists);
+		};
 
 		// send basic home layout
 		{
@@ -91,7 +142,7 @@ impl Home for MangaDex {
 
 		let responses: [core::result::Result<Response, RequestError>; 3] = Request::send_all([
 			// popular
-			Request::get(format!(
+			Self::get(format!(
 				"{API_URL}/manga\
 					?includes[]=cover_art\
 					&includes[]=artist\
@@ -101,12 +152,12 @@ impl Home for MangaDex {
 					&createdAtSince={}\
 					{content_ratings}",
 				// gmt time, one month ago
-				Utc.timestamp_opt(current_date() as i64 - 2630000, 0)
+				Utc.timestamp_opt(current_date() - 2630000, 0)
 					.unwrap()
 					.format("%Y-%m-%dT%H:%M:%S")
 			))?,
 			// recently added
-			Request::get(format!(
+			Self::get(format!(
 				"{API_URL}/manga\
 					?limit=15\
 					&order[createdAt]=desc\
@@ -114,7 +165,7 @@ impl Home for MangaDex {
 					{content_ratings}"
 			))?,
 			// latest
-			Request::get(format!(
+			Self::get(format!(
 				"{API_URL}/chapter\
 					?includes[]=scanlation_group\
 					&limit=15\
@@ -181,28 +232,25 @@ impl Home for MangaDex {
 
 		// latest chapters list
 		{
-			let chapters_data = chapters_res?
-				.get_data()
-				.map_err(|_| AidokuError::message("Failed to fetch latest chapters"))?;
+			let mut res = chapters_res?;
 			// get one chapter per unique manga
 			let mut seen = HashSet::new();
-			let chapters: Vec<DexChapter> =
-				serde_json::from_slice::<DexResponse<Vec<DexChapter>>>(&chapters_data)
-					.map_err(|_| AidokuError::JsonParseError)?
-					.data
-					.into_iter()
-					.filter(|chapter| {
-						chapter
-							.manga_id()
-							.map(|id| seen.insert(id))
-							.unwrap_or(false)
-					})
-					.take(6)
-					.collect();
+			let chapters: Vec<DexChapter> = res
+				.get_json::<DexResponse<Vec<DexChapter>>>()?
+				.data
+				.into_iter()
+				.filter(|chapter| {
+					chapter
+						.manga_id()
+						.map(|id| seen.insert(id))
+						.unwrap_or(false)
+				})
+				.take(6)
+				.collect();
 
 			let manga_ids = chapters
 				.iter()
-				.filter_map(|value| value.manga_id().map(|m| format!("&ids[]={}", m)))
+				.filter_map(|value| value.manga_id().map(|m| format!("&ids[]={m}")))
 				.collect::<String>();
 
 			let latest_manga_url = format!(
@@ -211,7 +259,7 @@ impl Home for MangaDex {
 					{content_ratings}\
 					{manga_ids}"
 			);
-			let latest_manga = Request::get(latest_manga_url)?
+			let latest_manga = Self::get(latest_manga_url)?
 				.send()?
 				.get_json::<DexResponse<Vec<DexManga>>>()?
 				.data
@@ -249,9 +297,9 @@ impl Home for MangaDex {
 		// custom lists components
 		{
 			let custom_list_responses = Request::send_all(custom_lists.iter().map(|list| {
-				Request::get(format!(
+				Self::get(format!(
 					"{API_URL}/manga\
-						?limit=32\
+						?limit=100\
 						&includes[]=cover_art\
 						{content_ratings}\
 						&ids[]={}",

@@ -1,8 +1,10 @@
 #![no_std]
-use aidoku::{alloc::borrow::Cow, prelude::*, Source};
+use aidoku::{Source, alloc::borrow::Cow, prelude::*};
 use mangareader::{Impl, MangaReader, Params};
 
-const BASE_URL: &str = "https://mangamura.net";
+const BASE_URL: &str = "https://mangamura.me";
+// some chapters ship as one tall jpeg; across 33 of them a page ran 1.39 to 1.44 times its width
+const PAGE_ASPECT: f32 = 1.42;
 
 struct MangaMura;
 
@@ -15,10 +17,14 @@ impl Impl for MangaMura {
 		Params {
 			base_url: BASE_URL.into(),
 			search_path: "".into(),
+			// the site has no /home; the root carries the same layout
+			home_path: "/".into(),
 			search_param: "q".into(),
 			page_param: "p".into(),
 			get_chapter_selector: || "#ja-chaps > li".into(),
 			get_chapter_language: |_| "ja".into(),
+			// chapter names only ever repeat the number
+			has_chapter_titles: false,
 			get_page_url_path: |chapter_id| format!("/json/chapter?id={chapter_id}&mode=vertical"),
 			set_default_filters: |query_params| {
 				query_params.set("type", Some("all"));
@@ -26,6 +32,7 @@ impl Impl for MangaMura {
 				query_params.set("language", Some("all"));
 				query_params.set("sort", Some("default"));
 			},
+			stacked_page_ratio: Some(PAGE_ASPECT),
 			..Default::default()
 		}
 	}
@@ -48,5 +55,9 @@ register_source!(
 	ListingProvider,
 	Home,
 	ImageRequestProvider,
+	PageImageProcessor,
 	DeepLinkHandler
 );
+
+#[cfg(test)]
+mod test;

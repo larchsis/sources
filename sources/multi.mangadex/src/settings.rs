@@ -1,37 +1,74 @@
 use crate::TokenResponse;
 use aidoku::{
+	Result,
 	alloc::{string::String, vec::Vec},
 	imports::{
-		defaults::{defaults_get, defaults_get_json, defaults_set, DefaultValue},
+		defaults::{DefaultValue, defaults_get, defaults_get_json, defaults_set},
 		error::AidokuError,
 	},
-	Result,
 };
 use core::fmt::Write;
 
 // settings keys
 const LANGUAGES_KEY: &str = "languages";
+const TITLE_PREFERENCE_KEY: &str = "titlePreference";
 const COVER_QUALITY_KEY: &str = "coverQuality";
 const CONTENT_RATING_KEY: &str = "contentRating";
 const BLOCKED_UUIDS_KEY: &str = "blockedUUIDs";
 const FORCE_PORT_KEY: &str = "standardHttpsPort";
 const DATA_SAVER_KEY: &str = "dataSaver";
+const LOCKED_CHAPTERS_KEY: &str = "lockedChapters";
 const TOKEN_KEY: &str = "login";
 const CODE_VERIFIER_KEY: &str = "login.codeVerifier";
 
 pub fn get_languages() -> Result<Vec<String>> {
 	defaults_get::<Vec<String>>(LANGUAGES_KEY)
+		.map(|langs| {
+			langs
+				.into_iter()
+				.map(|lang| match lang.as_str() {
+					"zh-Hans" => "zh".into(),
+					"zh-Hant" => "zh-hk".into(),
+					"fil" => "tl".into(),
+					"pt-BR" => "pt-br".into(),
+					"es-419" => "es-la".into(),
+					_ => lang,
+				})
+				.collect()
+		})
 		.ok_or(AidokuError::message("Unable to fetch languages"))
 }
 
 pub fn get_languages_with_key(key: &str) -> Result<String> {
-	Ok(defaults_get::<Vec<String>>(LANGUAGES_KEY)
-		.ok_or(AidokuError::message("Unable to fetch languages"))?
+	Ok(get_languages()?
 		.iter()
 		.fold(String::new(), |mut output, lang| {
 			let _ = write!(output, "&{key}[]={lang}");
 			output
 		}))
+}
+
+#[derive(PartialEq, Eq)]
+pub enum TitlePreference {
+	Primary,
+	SelectedLanguage,
+	English,
+	Romaji,
+	Japanese,
+}
+
+pub fn get_title_preference() -> TitlePreference {
+	match defaults_get::<String>(TITLE_PREFERENCE_KEY)
+		.as_deref()
+		.unwrap_or_default()
+	{
+		"" => TitlePreference::Primary,
+		"select" => TitlePreference::SelectedLanguage,
+		"en" => TitlePreference::English,
+		"ro" => TitlePreference::Romaji,
+		"ja" => TitlePreference::Japanese,
+		_ => TitlePreference::Primary,
+	}
 }
 
 pub fn get_content_ratings() -> Result<String> {
@@ -71,6 +108,10 @@ pub fn get_force_port() -> bool {
 
 pub fn get_data_saver() -> bool {
 	defaults_get::<bool>(DATA_SAVER_KEY).unwrap_or(false)
+}
+
+pub fn get_locked_chapters() -> bool {
+	defaults_get::<bool>(LOCKED_CHAPTERS_KEY).unwrap_or(false)
 }
 
 pub fn get_cover_quality() -> String {

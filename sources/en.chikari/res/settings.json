@@ -1,0 +1,198 @@
+[
+	{
+		"type": "group",
+		"title": "Content",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "types",
+				"title": "Types",
+				"titles": [
+					"Manga",
+					"Manhwa",
+					"Manhua",
+					"OEL",
+					"Novel"
+				],
+				"values": [
+					"manga",
+					"manhwa",
+					"manhua",
+					"oel",
+					"novel"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "multi-select",
+				"key": "status",
+				"title": "Status",
+				"titles": [
+					"Releasing",
+					"Completed",
+					"Hiatus",
+					"Cancelled"
+				],
+				"values": [
+					"releasing",
+					"completed",
+					"hiatus",
+					"cancelled"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "multi-select",
+				"key": "contentRating",
+				"title": "Content Rating",
+				"titles": [
+					"Safe",
+					"Suggestive",
+					"Erotica",
+					"Pornographic"
+				],
+				"values": [
+					"safe",
+					"suggestive",
+					"erotica",
+					"pornographic"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "multi-select",
+				"key": "hiddenGenres",
+				"title": "Hidden Genres",
+				"titles": [
+					"Action",
+					"Adult",
+					"Adventure",
+					"Award Winning",
+					"Boys Love",
+					"Comedy",
+					"Doujinshi",
+					"Drama",
+					"Ecchi",
+					"Erotica",
+					"Fantasy",
+					"Gender Bender",
+					"Girls Love",
+					"Gourmet",
+					"Harem",
+					"Historical",
+					"Horror",
+					"Josei",
+					"Lolicon",
+					"Mahou Shoujo",
+					"Martial Arts",
+					"Mature",
+					"Mecha",
+					"Music",
+					"Mystery",
+					"Psychological",
+					"Romance",
+					"School Life",
+					"Sci-Fi",
+					"Seinen",
+					"Shotacon",
+					"Shoujo",
+					"Shoujo Ai",
+					"Shounen",
+					"Shounen Ai",
+					"Slice of Life",
+					"Smut",
+					"Sports",
+					"Supernatural",
+					"Suspense",
+					"Thriller",
+					"Tragedy",
+					"Yaoi",
+					"Yuri"
+				],
+				"values": [
+					"action",
+					"adult",
+					"adventure",
+					"award_winning",
+					"boys_love",
+					"comedy",
+					"doujinshi",
+					"drama",
+					"ecchi",
+					"erotica",
+					"fantasy",
+					"gender_bender",
+					"girls_love",
+					"gourmet",
+					"harem",
+					"historical",
+					"horror",
+					"josei",
+					"lolicon",
+					"mahou_shoujo",
+					"martial_arts",
+					"mature",
+					"mecha",
+					"music",
+					"mystery",
+					"psychological",
+					"romance",
+					"school_life",
+					"sci-fi",
+					"seinen",
+					"shotacon",
+					"shoujo",
+					"shoujo_ai",
+					"shounen",
+					"shounen_ai",
+					"slice_of_life",
+					"smut",
+					"sports",
+					"supernatural",
+					"suspense",
+					"thriller",
+					"tragedy",
+					"yaoi",
+					"yuri"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			}
+		],
+		"footer": "Applied to search and listings unless the matching filter overrides it. Genres selected under Hidden Genres are left out. Empty means all."
+	},
+	{
+		"type": "group",
+		"title": "Experimental",
+		"items": [
+			{
+				"type": "switch",
+				"key": "hideWatermark",
+				"title": "Hide Watermark",
+				"subtitle": "Remove the source-credit line the site injects into chapters",
+				"default": false
+			},
+			{
+				"type": "switch",
+				"key": "hideMtl",
+				"title": "Hide MTL",
+				"subtitle": "Hide titles and chapters with MTL in the name",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]

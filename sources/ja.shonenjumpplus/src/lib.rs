@@ -1,10 +1,9 @@
 #![no_std]
 use aidoku::{
-	alloc::{vec, Vec},
+	HomeComponent, HomeLayout, Link, Listing, MangaPageResult, Result, Source,
+	alloc::{Vec, vec},
 	imports::{html::Document, net::Request},
 	prelude::*,
-	BasicLoginHandler, DeepLinkHandler, Home, HomeComponent, HomeLayout, Link, Listing,
-	ListingProvider, MangaPageResult, NotificationHandler, Result, Source,
 };
 use gigaviewer::{GigaViewer, Impl, Params};
 
@@ -22,6 +21,7 @@ impl Impl for ShonenJumpPlus {
 		Params {
 			base_url: BASE_URL.into(),
 			cdn_url: CDN_URL.into(),
+			is_paginated: true,
 			..Default::default()
 		}
 	}

@@ -2,10 +2,11 @@
 	"info": {
 		"id": "en.manganato",
 		"name": "MangaNato",
-		"version": 5,
+		"version": 8,
 		"urls": ["https://www.manganato.gg", "https://www.natomanga.com"],
 		"contentRating": 1,
-		"languages": ["en"]
+		"languages": ["en"],
+		"minAppVersion": "0.7.1"
 	},
 	"listings": [
 		{

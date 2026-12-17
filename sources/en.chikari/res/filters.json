@@ -1,0 +1,90 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"title": "Sort",
+		"canAscend": false,
+		"options": [
+			"Popularity",
+			"Top Rated",
+			"Complete & Bingeable",
+			"Hidden Gems",
+			"Trending",
+			"Recently Updated",
+			"Recently Added",
+			"Most Bookmarked",
+			"Random"
+		],
+		"ids": [
+			"popular",
+			"top_rated",
+			"bingeable",
+			"gems",
+			"trending",
+			"updated",
+			"added",
+			"most_bookmarked",
+			"random"
+		],
+		"default": {
+			"index": 0,
+			"ascending": false
+		}
+	},
+	{
+		"type": "multi-select",
+		"id": "types",
+		"title": "Type",
+		"canExclude": true,
+		"options": [
+			"Manga",
+			"Manhwa",
+			"Manhua",
+			"OEL",
+			"Novel"
+		],
+		"ids": [
+			"manga",
+			"manhwa",
+			"manhua",
+			"oel",
+			"novel"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "status",
+		"title": "Status",
+		"canExclude": true,
+		"options": [
+			"Releasing",
+			"Completed",
+			"Hiatus",
+			"Cancelled"
+		],
+		"ids": [
+			"releasing",
+			"completed",
+			"hiatus",
+			"cancelled"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "contentRating",
+		"title": "Content Rating",
+		"canExclude": true,
+		"options": [
+			"Safe",
+			"Suggestive",
+			"Erotica",
+			"Pornographic"
+		],
+		"ids": [
+			"safe",
+			"suggestive",
+			"erotica",
+			"pornographic"
+		]
+	}
+]

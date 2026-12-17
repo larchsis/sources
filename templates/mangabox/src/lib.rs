@@ -1,13 +1,14 @@
 #![no_std]
 use aidoku::{
-	alloc::{borrow::Cow, String, Vec},
-	imports::net::Request,
 	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Home, HomeLayout, ImageRequestProvider,
 	Listing, ListingProvider, Manga, MangaPageResult, Page, PageContext, Result, Source,
+	alloc::{String, Vec, borrow::Cow},
+	imports::net::Request,
 };
 
-mod helper;
+mod helpers;
 mod imp;
+mod models;
 
 pub use imp::Impl;
 
@@ -22,7 +23,9 @@ impl Default for Params {
 	fn default() -> Self {
 		Self {
 			base_url: "".into(),
-			item_selector: ".panel_story_list .story_item, .list-truyen-item-wrap".into(),
+			item_selector:
+				".panel_story_list .story_item, .list-truyen-item-wrap, .list-comic-item-wrap"
+					.into(),
 			search_path: "/search/story".into(),
 			genres: Cow::Borrowed(&[]),
 		}

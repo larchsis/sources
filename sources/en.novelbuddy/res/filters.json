@@ -1,0 +1,70 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"title": "Sort",
+		"canAscend": false,
+		"options": [
+			"Popular",
+			"Latest Updated",
+			"Recently Added",
+			"Most Followed",
+			"Highest Rating",
+			"Most Viewed: Today",
+			"Most Viewed: 7 Days",
+			"Most Viewed: 30 Days",
+			"Most Viewed: All Time",
+			"Most Chapters"
+		],
+		"ids": [
+			"popular",
+			"latest",
+			"newest",
+			"bookmarks",
+			"rating",
+			"views_today",
+			"views_7days",
+			"views_30days",
+			"views",
+			"chapters"
+		],
+		"default": {
+			"index": 0,
+			"ascending": false
+		}
+	},
+	{
+		"type": "multi-select",
+		"id": "status",
+		"title": "Status",
+		"canExclude": true,
+		"options": [
+			"Ongoing",
+			"Completed",
+			"Hiatus",
+			"Cancelled"
+		],
+		"ids": [
+			"ongoing",
+			"completed",
+			"hiatus",
+			"cancelled"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "contentRating",
+		"title": "Content Rating",
+		"canExclude": true,
+		"options": [
+			"Safe",
+			"Suggestive",
+			"NSFW"
+		],
+		"ids": [
+			"safe",
+			"suggestive",
+			"nsfw"
+		]
+	}
+]

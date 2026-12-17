@@ -1,11 +1,15 @@
 #![no_std]
 use aidoku::{
-	alloc::{borrow::ToOwned, vec, String, Vec},
-	imports::{html::Element, net::Request, std::send_partial_result},
-	prelude::*,
 	AidokuError, Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, Home,
 	HomeComponent, HomeLayout, ImageRequestProvider, Listing, ListingProvider, Manga,
 	MangaPageResult, MangaStatus, MangaWithChapter, Page, PageContent, Result, Source, Viewer,
+	alloc::{String, Vec, borrow::ToOwned, vec},
+	imports::{
+		html::Element,
+		net::{Request, TimeUnit, set_rate_limit},
+		std::send_partial_result,
+	},
+	prelude::*,
 };
 
 mod filter;
@@ -20,6 +24,9 @@ struct WeebCentral;
 
 impl Source for WeebCentral {
 	fn new() -> Self {
+		// 1 request per second
+		// note: it may need to be adjusted (https://github.com/keiyoushi/extensions-source/pull/13628)
+		set_rate_limit(1, 1, TimeUnit::Seconds);
 		Self
 	}
 
@@ -90,18 +97,18 @@ impl Source for WeebCentral {
 		if needs_details {
 			let html = Request::get(&manga_url)?.html()?;
 
-			let elements = html.select("section[x-data] > section");
-			let (info_element, title_element) = match elements.as_ref() {
-				Some(els) if !els.is_empty() => {
+			let (info_element, title_element) = html
+				.select("section[x-data] > section")
+				.as_ref()
+				.and_then(|els| {
 					let info = els.first();
 					let title = els.last();
 					match (info, title) {
-						(Some(info), Some(title)) => (info, title),
-						_ => return Err(AidokuError::Unimplemented),
+						(Some(info), Some(title)) => Some((info, title)),
+						_ => None,
 					}
-				}
-				_ => return Err(AidokuError::Unimplemented),
-			};
+				})
+				.ok_or_else(|| error!("Missing elements"))?;
 
 			let get_text = |el: &Element, sel: &str| el.select_first(sel).and_then(|e| e.text());
 
@@ -160,7 +167,7 @@ impl Source for WeebCentral {
 			let url = manga_url
 				.rfind('/')
 				.map(|pos| format!("{}/full-chapter-list", &manga_url[..pos]))
-				.unwrap_or_else(|| manga_url.clone());
+				.unwrap_or_else(|| manga_url);
 
 			let html = Request::get(&url)?.html()?;
 
@@ -251,7 +258,7 @@ impl ListingProvider for WeebCentral {
 						let manga_key = el
 							.select_first("a")?
 							.attr("href")?
-							.strip_prefix(BASE_URL)?
+							.trim_start_matches(BASE_URL)
 							.into();
 						let cover = el.select_first("img")?.attr("src");
 						let title = el.select_first(".text-lg")?.text()?;
@@ -282,13 +289,20 @@ impl Home for WeebCentral {
 
 		fn parse_manga_with_chapter(el: &Element) -> Option<MangaWithChapter> {
 			let mut links = el.select("a")?;
-			let manga_key = links.first()?.attr("href")?.strip_prefix(BASE_URL)?.into();
+			let manga_key = links
+				.first()?
+				.attr("href")?
+				.trim_start_matches(BASE_URL)
+				.into();
 			let chapter_link = links.next_back()?;
-			let chapter_key = chapter_link.attr("href")?.strip_prefix(BASE_URL)?.into();
+			let chapter_key = chapter_link
+				.attr("href")?
+				.trim_start_matches(BASE_URL)
+				.into();
 			let cover = el.select_first("img")?.attr("src");
 			let title = el.select_first(".text-lg")?.text()?;
 			let chapter_number = chapter_link
-				.select_first("div.flex")?
+				.select_first("div.flex > span")?
 				.text()
 				.as_ref()
 				.and_then(|t| t.rsplit(' ').next())
@@ -318,7 +332,7 @@ impl Home for WeebCentral {
 			let key = el
 				.select_first("a")?
 				.attr("href")?
-				.strip_prefix(BASE_URL)?
+				.trim_start_matches(BASE_URL)
 				.into();
 			let cover = el.select_first("img")?.attr("src");
 			let title = el.select_first(".text-lg")?.text()?;
@@ -347,8 +361,13 @@ impl Home for WeebCentral {
 			.unwrap_or_default();
 
 		let recommendations = html
-			.select("section:has(h2:contains(Recommendations)) li.glide__slide:not(.glide__slide--clone)")
-			.map(|els| els.filter_map(|el| parse_manga(&el).map(Into::into)).collect::<Vec<_>>())
+			.select(
+				"section:has(span:contains(Recommendations)) li.glide__slide:not(.glide__slide--clone)",
+			)
+			.map(|els| {
+				els.filter_map(|el| parse_manga(&el).map(Into::into))
+					.collect::<Vec<_>>()
+			})
 			.unwrap_or_default();
 
 		Ok(HomeLayout {
@@ -357,7 +376,7 @@ impl Home for WeebCentral {
 					title: Some("Hot Updates".into()),
 					subtitle: None,
 					value: aidoku::HomeComponentValue::MangaChapterList {
-						page_size: Some(6),
+						page_size: Some(3),
 						entries: hot_updates,
 						listing: Some(Listing {
 							id: "hot".into(),
@@ -370,7 +389,7 @@ impl Home for WeebCentral {
 					title: Some("Latest Updates".into()),
 					subtitle: None,
 					value: aidoku::HomeComponentValue::MangaChapterList {
-						page_size: Some(16),
+						page_size: Some(3),
 						entries: latest_updates,
 						listing: None,
 					},

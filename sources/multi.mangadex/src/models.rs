@@ -1,10 +1,14 @@
-use crate::{settings, COVER_URL};
+use crate::{
+	COVER_URL,
+	settings::{self, TitlePreference},
+};
 use aidoku::{
+	Chapter, ContentRating, Manga, MangaStatus, Viewer,
 	alloc::{String, Vec},
 	prelude::format,
-	Chapter, ContentRating, Manga, MangaStatus, Viewer,
 };
 use chrono::DateTime;
+use core::fmt::Write;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -26,7 +30,33 @@ pub struct DexResponse<T> {
 #[derive(Default, Deserialize, Debug, Clone)]
 pub struct DexStatusResponse {
 	// pub result: &'a str,
+	#[serde(deserialize_with = "map_or_empty_array")]
 	pub statuses: Map<String, Value>,
+}
+
+// the api sends an empty map as `[]` (an account that follows nothing)
+fn map_or_empty_array<'de, D>(deserializer: D) -> Result<Map<String, Value>, D::Error>
+where
+	D: serde::Deserializer<'de>,
+{
+	match Value::deserialize(deserializer)? {
+		Value::Object(map) => Ok(map),
+		Value::Array(array) if array.is_empty() => Ok(Map::new()),
+		_ => Err(serde::de::Error::custom("expected a map of statuses")),
+	}
+}
+
+impl DexStatusResponse {
+	// `&ids[]=` query params for the followed manga, or none if nothing is followed
+	pub fn ids_params(&self) -> Option<String> {
+		if self.statuses.is_empty() {
+			return None;
+		}
+		Some(self.statuses.keys().fold(String::new(), |mut output, id| {
+			let _ = write!(output, "&ids[]={id}");
+			output
+		}))
+	}
 }
 
 #[derive(Default, Deserialize, Debug, Clone)]
@@ -112,13 +142,15 @@ pub struct DexCustomListAttributes {
 #[derive(Default, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DexCoverArtAttributes {
+	pub volume: Option<String>,
 	pub file_name: String,
 }
 
 #[derive(Default, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DexMangaAttributes {
-	pub title: DexLocalizedString,
+	pub title: Value,
+	pub alt_titles: Vec<Value>,
 	pub description: DexLocalizedString,
 	pub original_language: String,
 	pub content_rating: DexContentRating,
@@ -140,6 +172,7 @@ pub struct DexChapterAttributes<'a> {
 	pub volume: Option<&'a str>,
 	pub chapter: Option<&'a str>,
 	pub external_url: Option<Value>,
+	pub is_unavailable: bool,
 	pub translated_language: &'a str,
 	pub publish_at: &'a str,
 }
@@ -183,7 +216,52 @@ impl DexManga<'_> {
 	}
 
 	pub fn title(&self) -> Option<String> {
-		self.attributes.title.get()
+		let preference = settings::get_title_preference();
+		let primary_title = self
+			.attributes
+			.title
+			.as_object()
+			.and_then(|o| o.values().next())
+			.and_then(|v| v.as_str().map(Into::into));
+		if preference == TitlePreference::Primary {
+			return primary_title;
+		}
+		let alt_titles = self.attributes.alt_titles.clone().into_iter().rev().fold(
+			Map::new(),
+			|mut acc, mut v| {
+				if let Some(map) = v.as_object_mut() {
+					acc.extend(core::mem::take(map));
+				}
+				acc
+			},
+		);
+		match preference {
+			TitlePreference::SelectedLanguage => {
+				if let Ok(languages) = settings::get_languages() {
+					for lang in languages {
+						let title = alt_titles.get(&lang);
+						if let Some(title) = title {
+							return title.as_str().map(Into::into);
+						}
+					}
+				}
+				primary_title
+			}
+			TitlePreference::English => alt_titles
+				.get("en")
+				.and_then(|v| v.as_str().map(Into::into))
+				.or(primary_title),
+			TitlePreference::Romaji => alt_titles
+				.get("ja-ro")
+				.or_else(|| alt_titles.get("ko-ro"))
+				.and_then(|v| v.as_str().map(Into::into))
+				.or(primary_title),
+			TitlePreference::Japanese => alt_titles
+				.get("ja")
+				.and_then(|v| v.as_str().map(Into::into))
+				.or(primary_title),
+			_ => unreachable!(),
+		}
 	}
 
 	pub fn description(&self) -> Option<String> {
@@ -400,7 +478,38 @@ impl From<DexChapter<'_>> for Chapter {
 			scanlators: Some(val.scanlators()),
 			url: Some(val.url()),
 			language: Some(String::from(val.attributes.translated_language)),
+			locked: val.attributes.is_unavailable,
 			..Default::default()
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use aidoku_test::aidoku_test;
+
+	#[aidoku_test]
+	fn status_response_empty_array() {
+		let response: DexStatusResponse =
+			serde_json::from_str(r#"{"result":"ok","statuses":[]}"#).unwrap();
+		assert!(response.statuses.is_empty());
+		assert_eq!(response.ids_params(), None);
+	}
+
+	#[aidoku_test]
+	fn status_response_map() {
+		let response: DexStatusResponse =
+			serde_json::from_str(r#"{"result":"ok","statuses":{"a":"reading","b":"completed"}}"#)
+				.unwrap();
+		assert_eq!(response.ids_params().as_deref(), Some("&ids[]=a&ids[]=b"));
+	}
+
+	#[aidoku_test]
+	fn status_response_non_empty_array() {
+		assert!(
+			serde_json::from_str::<DexStatusResponse>(r#"{"result":"ok","statuses":["a"]}"#)
+				.is_err()
+		);
 	}
 }

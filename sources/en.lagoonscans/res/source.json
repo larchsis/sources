@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.lagoonscans",
+		"name": "Lagoon Scans",
+		"version": 3,
+		"url": "https://lagoonscans.net",
+		"contentRating": 0,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}
